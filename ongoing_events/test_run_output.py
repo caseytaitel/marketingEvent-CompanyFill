@@ -21,8 +21,11 @@ from company_rules import (  # noqa: E402
     RegressionFlag,
 )
 from run_output import (  # noqa: E402
+    STRANDED_WITHHOLD_REASON,
     RunReport,
     flag_reason_for_company,
+    iter_approved_companies,
+    record_withhold_reasons,
     write_company_csv,
     write_withheld_companies_csv,
 )
@@ -42,12 +45,20 @@ def _profile(
     return p
 
 
-def _report(**kwargs) -> RunReport:
-    return RunReport(
+def _report(*, stranded_withheld: set[str] | None = None, **kwargs) -> RunReport:
+    """A report with withhold_reasons already built, as the pipeline does.
+
+    The CSV writer reads withhold_reasons, never report.regressions directly,
+    so a test that sets regressions without recording reasons would not be
+    exercising the real path.
+    """
+    report = RunReport(
         scope_label="test",
         started_at=datetime(2026, 8, 8, 12, 0, 0),
         **kwargs,
     )
+    record_withhold_reasons(report, stranded_withheld or set())
+    return report
 
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
@@ -305,6 +316,131 @@ def test_main_csv_events_attended_matches_profile_property() -> None:
 
     assert len(rows) == 1
     assert rows[0]["events_attended"] == profile.events_attended
+
+
+def _empty_profile(company_id: str) -> CompanyEventProfile:
+    """What Phase 5c injects for a stranded company: nothing computed."""
+    return CompanyEventProfile(company_id)
+
+
+def test_stranded_company_lands_in_withheld_csv_with_name_and_reason() -> None:
+    """Phase 5b/5c: stranded rows carry identity and an explanatory reason."""
+    profiles = {"OK": _profile("OK"), "STRAND": _empty_profile("STRAND")}
+    companies = {
+        "OK": {"name": "Ok Co", "domain": "ok.example"},
+        "STRAND": {"name": "Stranded Co", "domain": "stranded.example"},
+    }
+    report = _report(
+        stranded_companies={"STRAND": {"name": "Stranded Co", "domain": "stranded.example"}},
+        stranded_withheld={"STRAND"},
+    )
+    withheld = {"STRAND"}
+
+    with tempfile.TemporaryDirectory() as tmp:
+        main_path = Path(tmp) / "main.csv"
+        withheld_path = Path(tmp) / "withheld.csv"
+        write_company_csv(profiles, companies, withheld, set(), main_path, report)
+        write_withheld_companies_csv(
+            profiles, companies, withheld, set(), withheld_path, report
+        )
+        main_rows = _read_csv(main_path)
+        withheld_rows = _read_csv(withheld_path)
+
+    assert [r["company_id"] for r in main_rows] == ["OK"]
+    assert len(withheld_rows) == 1
+    row = withheld_rows[0]
+    assert row["company_id"] == "STRAND"
+    assert row["company_name"] == "Stranded Co"
+    assert row["company_domain"] == "stranded.example"
+    assert row["flag_reason"] == STRANDED_WITHHOLD_REASON
+    # The empty computed values are the finding, not a bug.
+    assert row["distinct_marketing_events_attended"] == "0"
+    assert row["events_attended"] == ""
+
+
+def test_stranded_company_is_never_approved() -> None:
+    """Stranded companies must not reach the HubSpot payload."""
+    profiles = {"OK": _profile("OK"), "STRAND": _empty_profile("STRAND")}
+    companies = {
+        "OK": {"name": "Ok Co", "domain": "ok.example"},
+        "STRAND": {"name": "Stranded Co", "domain": "stranded.example"},
+    }
+    approved = dict(
+        iter_approved_companies(
+            profiles,
+            companies,
+            withheld_company_ids={"STRAND"},
+            excluded_domains=set(),
+        )
+    )
+    assert set(approved) == {"OK"}
+
+
+def test_stranded_realm_company_is_excluded_not_withheld() -> None:
+    """A stranded Realm company belongs in the excluded list, not the CSV."""
+    profiles = {"STRAND_REALM": _empty_profile("STRAND_REALM")}
+    companies = {"STRAND_REALM": {"name": "Realm", "domain": "realm.security"}}
+    report = _report(
+        stranded_companies={"STRAND_REALM": {"name": "Realm", "domain": "realm.security"}},
+        stranded_withheld={"STRAND_REALM"},
+    )
+
+    with tempfile.TemporaryDirectory() as tmp:
+        withheld_path = Path(tmp) / "withheld.csv"
+        write_withheld_companies_csv(
+            profiles,
+            companies,
+            {"STRAND_REALM"},
+            {"realm.security"},
+            withheld_path,
+            report,
+        )
+        assert not withheld_path.exists()
+
+    assert report.withheld_review_company_count == 0
+    assert ("STRAND_REALM", "Realm") in report.excluded_by_domain
+
+
+def test_regression_and_stranded_share_one_flag_reason_cell() -> None:
+    profiles = {"BOTH": _profile("BOTH")}
+    report = _report(
+        regressions={
+            "BOTH": [
+                RegressionFlag(
+                    "BOTH",
+                    "distinct_marketing_events_attended",
+                    "2",
+                    "0",
+                    "count dropped by 2",
+                )
+            ]
+        },
+        stranded_withheld={"BOTH"},
+    )
+    assert flag_reason_for_company("BOTH", report) == (
+        f"count dropped by 2; {STRANDED_WITHHOLD_REASON}"
+    )
+
+
+def test_needs_attention_false_when_only_excluded_domains() -> None:
+    """Realm being skipped is the system working, not a finding."""
+    profiles = {"REALM": _profile("REALM")}
+    companies = {"REALM": {"name": "Realm", "domain": "realm.security"}}
+    report = _report()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        main_path = Path(tmp) / "main.csv"
+        write_company_csv(
+            profiles, companies, set(), {"realm.security"}, main_path, report
+        )
+
+    assert report.excluded_by_domain
+    assert report.needs_attention is False
+
+
+def test_needs_attention_true_when_companies_are_withheld() -> None:
+    report = _report(withheld_review_company_count=3)
+    assert report.needs_attention is True
 
 
 def main() -> int:

@@ -97,7 +97,7 @@ class UnmatchedEventError(OngoingAggregationError):
         ]
         for name in distinct:
             hits = [u for u in unmatched if u.event_name == name]
-            lines.append(f"  {name!r} — on {len(hits)} contact(s):")
+            lines.append(f"  {name!r} - on {len(hits)} contact(s):")
             for hit in hits[:10]:
                 lines.append(
                     f"      contact {hit.contact_id} (company {hit.company_id})"

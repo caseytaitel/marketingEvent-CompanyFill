@@ -1,13 +1,16 @@
 # Marketing Event Data Fill
 
 Ongoing rollup: after each marketing event, Ops fills contact properties by
-hand, then runs this to recompute four **Company** properties and write a CSV
-for manual review and import.
+hand, then runs this with the event's name. It recomputes four **Company**
+properties, **writes the changed ones straight to HubSpot**, and leaves CSV
+audit files behind.
 
 A one-time historical backfill originally seeded this data from HubSpot List
 membership; that tooling has been removed — see git history if you need it.
 
-**This project does not write to HubSpot.** Output is CSV-only. Spot-check the file, then import it via HubSpot's import tool. 
+```bash
+python ongoing_events/company_fill.py --event "CISO Society - HTX - 06/17/26"
+```
 
 | Company property | Internal name | Value shape |
 |---|---|---|
@@ -25,6 +28,9 @@ membership; that tooling has been removed — see git history if you need it.
 | Events Attended | `events_attended` | `"; "`-delimited canonical event names |
 | High Engagement Attendee | `high_engagement_attendee` | `Yes` / `No` |
 
+The script **never writes contact properties.** Keeping them current is
+permanently Ops's job, and the token deliberately has no contacts-write scope.
+
 ---
 
 ## Registry contract
@@ -39,7 +45,7 @@ everything else is Ops reference only.
 | Sub-category | No | Ops organization |
 | List Name | No | Historical reference to the original HubSpot List |
 | List ID | No | Historical reference |
-| **Events Attended Appendage** | **Yes — lookup key** | Exact string Ops types into a contact's Events Attended |
+| **Events Attended Appendage** | **Yes — lookup key and `--event` value** | Exact string Ops types into a contact's Events Attended |
 | **Event Type** | **Yes** | `Channel` or `General` (mapped to the long checkbox labels above) |
 | **Event Date** | **Yes** | Calendar date for the event |
 | Lead Source | No | Ops still fills this by hand; unused by code |
@@ -50,7 +56,7 @@ everything else is Ops reference only.
 ## How the four properties are computed
 
 Every in-scope company is a **full recompute** from all of its event-bearing
-contacts. 
+contacts — not just the ones who attended the event you named.
 
 1. **Distinct Marketing Events Attended** — union of every event name on those
    contacts; count of unique names.
@@ -63,8 +69,13 @@ contacts.
 4. **High Engagement Attendee** — `"true"` if any contact has
    `high_engagement_attendee=Yes`, else `"false"` (never left blank).
 
-Realm itself is excluded by domain (`realm.security`) in both output
-CSVs — the main import file and `withheld_companies_review.csv`.
+A contact with `high_engagement_attendee=Yes` and an **empty**
+`events_attended` is treated as invalid Ops data: it is reported for a human
+and left out of the rollup entirely, because there is no event on record for
+the flag to describe.
+
+Realm itself is excluded by domain (`realm.security`) — never written, never
+in either CSV.
 
 ---
 
@@ -88,6 +99,7 @@ Scopes the ongoing script exercises:
 | CRM contacts (read) | Contact search + Ops-maintained properties |
 | CRM associations (read) | Contact ↔ company primary resolution |
 | CRM companies (read) | Names, domains, and current property values |
+| **CRM companies (write)** | **Updating the four company properties** |
 | Account info (read) | Portal ID for HubSpot deep links |
 
 `.env*`, `input/` and `output/` are gitignored — never commit tokens or
@@ -97,80 +109,115 @@ generated CSVs (they contain real contact names, emails, and job titles).
 
 ## Running the ongoing fill
 
-Exactly one date flag is required:
+Exactly one scope flag is required.
 
 ```bash
+# The normal run: one event, straight after Ops finishes filling contacts.
+python ongoing_events/company_fill.py --event "CISO Society - HTX - 06/17/26"
+
+# Every company with an event-bearing contact. Slower; use periodically.
 python ongoing_events/company_fill.py --all-time
-python ongoing_events/company_fill.py --since 07/01/26
-python ongoing_events/company_fill.py --fy 26
-python ongoing_events/company_fill.py --quarter 26 3
+
+# Preview: computes everything and writes the CSVs, but touches nothing.
+python ongoing_events/company_fill.py --event "..." --dry-run
+
+# Per-phase and per-batch progress, for debugging.
+python ongoing_events/company_fill.py --all-time --verbose
 ```
 
-Realm's fiscal year starts in **February**, so FY26 is 2026-02-01 through
-2027-01-31 and FY26 Q3 is Aug–Oct 2026. `--all-time` and `--since` are
-open-ended; `--fy` and `--quarter` are bounded windows.
+| Flag | Effect |
+|---|---|
+| `--event "APPENDAGE"` | Touch the companies whose contacts carry this exact Events Attended Appendage. One event per run. Validated against the registry before any API call. |
+| `--all-time` | Touch every company that has any event-attending contact. |
+| `--dry-run` | Compute, write the CSVs, report what *would* be written. No HubSpot updates. |
+| `--verbose` | Restore phase labels and batch progress. Off by default. |
 
-Output lands in `ongoing_events/output/YYYY-MM-DD/`. A second run on the
-same calendar day **overwrites** that day's folder (including deleting a
-stale `withheld_companies_review.csv` when the new run has no withholdings).
-Copy or rename the directory if you need to keep an earlier run for
-comparison.
+`--event` must match the registry appendage **exactly**. A near miss would
+select zero companies and look identical to a clean run, so an unknown string
+is rejected at startup with the closest registry names listed.
+
+Companies whose four computed values already match HubSpot are **skipped**, not
+rewritten — every property write fires workflows and stamps the record's
+last-modified date, so a no-op write is a real side effect.
+
+### Output
+
+Output lands in `ongoing_events/output/YYYY-MM-DD/`. A second run on the same
+calendar day **overwrites** that day's folder (including deleting a stale
+`withheld_companies_review.csv` when the new run has no withholdings). Copy or
+rename the directory if you need to keep an earlier run.
 
 | File | Contents |
 |---|---|
-| `marketing_event_company_ongoing_fill.csv` | Import-ready rows (four company properties) |
-| `withheld_companies_review.csv` | Same shape as the main CSV plus `flag_reason` — one full computed row per company withheld for a regression (mutually exclusive with the main CSV). **Only written when at least one company is withheld**; otherwise omitted. |
-| `ongoing_review_report.md` | Run summary plus findings that are not company rows in the withheld CSV |
+| `marketing_event_company_ongoing_fill.csv` | Every approved company and its computed values — the record of what the run was willing to write |
+| `withheld_companies_review.csv` | Same shape plus `flag_reason` — one row per company held back and **never written**. Only written when at least one company is withheld. |
+| `ongoing_review_report.md` | Verdict, a numbered "what to do" list, and the findings that are not company rows in the withheld CSV |
 
-Exit codes: `0` completed (clean or with findings to review), `1` hard stop
-(nothing written).
+### Verdict and exit codes
+
+| Terminal headline | Meaning | Exit |
+|---|---|---|
+| `WROTE N companies` | Normal successful run | `0` |
+| `READY - no changes to write` | Everything in scope was already correct | `0` |
+| `READY - nothing in scope` | No contact carried the named event | `0` |
+| `DRY-RUN - WOULD WRITE N companies` | `--dry-run` | `0` |
+| `WROTE N companies (M FAILED)` | Partial HubSpot write failure | `1` |
+| `STOPPED - nothing written` | Unmatched event name, or a fatal error | `1` |
+
+`REVIEW - ...` appears as a second line whenever there are findings. It is a
+modifier, not a verdict: a run can write successfully *and* have things to look
+at.
+
+A re-run after a partial failure is safe — the companies that landed are
+skipped as unchanged, so only the failures are retried.
 
 ### What the review report can tell you
 
 1. **Unmatched event name — hard stop.** Any `events_attended` string missing
-   from the registry halts the run and names the contact, company, and string.
-   Fix the registry or the contact, then re-run.
-2. **Contacts with event data but no primary company.** Their attendance is
+   from the registry halts the run before anything is written and names the
+   contact, company, and string. Fix the registry or the contact, then re-run.
+2. **Withheld companies.** Either a regression tripwire fired (the computed
+   values are *worse* than what HubSpot holds) or the company is stranded (it
+   still carries event properties but has no event-bearing contact left).
+   Neither is ever written. Full rows are in `withheld_companies_review.csv`.
+3. **Contacts with event data but no primary company.** Their attendance is
    invisible at company level until someone fixes the association.
-3. **Companies holding event properties with no event-bearing contacts.**
-   Nothing recomputes these, so nothing watches them.
-4. **Volume sanity check.** Warns when a scoped run touches most of the portal.
+4. **High engagement without events attended.** Flagged `Yes` with no event
+   named — excluded from the rollup until a human fixes it.
+5. **Volume sanity check.** Warns when one `--event` run touches most of the
+   portal. Warn-only; the write still proceeds.
 
-Regressions are **not** listed in the review report — open
-`withheld_companies_review.csv` when it exists (each row's `flag_reason`
-explains why it was withheld).
+Stranded rows show empty computed values on purpose: that *is* the finding.
+HubSpot still holds the old values, and nothing recomputes them. Clear them by
+hand if the company genuinely never attended anything.
 
-### After the run
+### Known tradeoff: typos outside the scope
 
-1. Open the review report for non-CSV findings, and
-   `withheld_companies_review.csv` for withheld company rows (if present).
-2. Spot-check a handful of companies in the CSV against HubSpot.
-3. Import the CSV, mapping the company properties (including `events_attended`).
-   Multi-checkbox values are semicolon-delimited with no space — confirm that
-   in the import preview. Skip review-only columns (`company_name`,
-   `company_domain`).
-4. For withheld companies: open `withheld_companies_review.csv`, delete the
-   rows you're not ready to accept, and import what's left with the same
-   property mapping as the main CSV (`flag_reason` is review-only — skip it
-   on import).
+On an `--event` run, only in-scope companies are recomputed, so an unregistered
+event name sitting on a contact at some *other* company will not hard-stop the
+run. That bad data stays invisible until the company enters scope through
+another event, or until someone runs `--all-time`. Run `--all-time`
+periodically to flush these out.
 
 ---
 
 ## Portal facts worth knowing
 
-- **`hs_lastmodifieddate` is empty on contacts here.** Use
-  **`lastmodifieddate`** for date scoping. Filtering on the wrong one produces
-  a run that selects nothing and looks clean.
-- `lastmodifieddate` is record-level, so *any* change to a contact pulls its
-  company back into scope. Every query is AND-ed with "carries event data at
-  all" to keep the blast radius down.
 - Company `high_engagement_event_attendee` is `"true"`/`"false"`; contact
   `high_engagement_attendee` is `Yes`/`No`.
 - Company `events_attended` uses `"; "` (semicolon + space), like the contact
   property; `marketing_event_type` still uses `";"` with **no** space. The
   internal name `events_attended` exists on both contact and company: this
-  project writes the company one (via CSV import) and only reads the contact
-  one.
+  project writes the company one and only reads the contact one.
+- `POST /crm/v3/objects/companies/batch/update` caps at **100 inputs** (101
+  returns HTTP 400), and reports per-record failures as **HTTP 200 with the
+  failures in the response body** — `results` empty, `errors[].context.ids`
+  naming the records. Trusting the status code would report a clean run while
+  every write failed. Verified on the live portal 2026-09-01.
+- Contact search is undated. Earlier versions scoped by the `lastmodifieddate`
+  contact property; that was removed because it is record-level — any email
+  open or owner change pulled a company back into scope, so the window never
+  meant "the event we just ran".
 
 ---
 
@@ -179,25 +226,30 @@ explains why it was withheld).
 | Path | Role |
 |---|---|
 | `ongoing_events/company_fill.py` | Orchestrator — sequences the run |
-| `ongoing_events/date_scope.py` | CLI date flags / fiscal window; shared Ops date parsing (no API) |
+| `ongoing_events/date_scope.py` | CLI scope/mode flags; shared Ops date parsing (no API) |
 | `ongoing_events/company_rules.py` | Company rules — pure, no API (`OngoingAggregationError`) |
-| `ongoing_events/registry.py` | Registry load, lookups, `EXCLUDED_COMPANY_DOMAINS` (`RegistryError`) |
-| `ongoing_events/hubspot_client.py` | All HubSpot API access, retries, tripwires (`HubSpotError`; owns `COMPANY_READ_PROPERTIES`) |
-| `ongoing_events/run_output.py` | CSV + review report |
-| `ongoing_events/test_company_rules.py` | Unit tests for rules, no token required |
-| `ongoing_events/test_run_output.py` | Unit tests for CSV helpers, no token required |
+| `ongoing_events/registry.py` | Registry load, lookups, `validate_event_scope()`, `EXCLUDED_COMPANY_DOMAINS` (`RegistryError`) |
+| `ongoing_events/hubspot_client.py` | All HubSpot API access, retries, tripwires, verbosity (`HubSpotError`; owns `COMPANY_READ_PROPERTIES`) |
+| `ongoing_events/run_output.py` | CSV audit files, review report, verdict, approved-company filter |
+| `ongoing_events/test_company_rules.py` | Unit tests for rules |
+| `ongoing_events/test_run_output.py` | Unit tests for CSV helpers |
+| `ongoing_events/test_hubspot_write.py` | Unit tests for the write path |
+| `ongoing_events/test_scope.py` | End-to-end tests for scope, data quality, exit codes |
 | `ongoing_events/input/marketingEventsRegistry.csv` | Runtime source of truth |
 | `ongoing_events/output/` | Per-run CSV + review report (gitignored) |
 
 Data flow:
 
 ```text
-date_scope flags
-    → contact search (lastmodifieddate + has event data)
-    → resolve_primary_companies()           # universe → in-scope companies
-    → compute_company_properties()          # pure, no API; full recompute
-    → detect_regressions()
-    → main CSV + withheld CSV + review report
+--all-time | --event "..."
+    → contact search (has event data; no date filter)      # the universe
+    → resolve_primary_companies()
+    → scope filter                                         # → in-scope companies
+    → compute_company_properties()                         # pure, no API; full recompute
+    → detect_regressions() + stranded → withheld
+    → CSV audit files
+    → batch_update_companies()                             # approved AND changed only
+    → review report + verdict
 ```
 
 ---
@@ -207,14 +259,15 @@ date_scope flags
 ```bash
 python ongoing_events/test_company_rules.py
 python ongoing_events/test_run_output.py
+python ongoing_events/test_hubspot_write.py
+python ongoing_events/test_scope.py
 ```
 
-Dependency-free and token-free — the aggregation math and CSV helpers are
-verifiable with fake data.
+Token-free — the rules, the CSV helpers, and the whole pipeline (against a fake
+HubSpot transport) are verifiable with fake data.
 
-Before trusting a change against production, run `--all-time` and diff the
-output against current company properties. Every difference should be
-explainable.
+Before trusting a change against production, run `--all-time --dry-run` and
+read the audit CSV. Every difference should be explainable.
 
 ---
 
@@ -224,7 +277,7 @@ explainable.
 `ongoing_events/input/marketingEventsRegistry.csv` with
 `Events Attended Appendage`, `Event Type` (`Channel` or `General`), and
 `Event Date`. The appendage string must match what Ops types into contacts
-exactly.
+exactly. That same string is what you pass to `--event`.
 
 **A run hard-stopped on an unmatched event name** — that is the design. Either
 the registry is missing the event, or the contact has a typo. Both need a human.
@@ -239,5 +292,12 @@ label `"Primary"` (not hardcoded). Escape hatch:
 **Fatal error types** (caught at the top of `company_fill.py`):
 `HubSpotError` (API), `RegistryError` (registry CSV), and
 `OngoingAggregationError` (rules hard-stops). Unmatched event names are
-`UnmatchedEventError` (a rules subclass) and exit `1` with a review report
-and no CSV.
+`UnmatchedEventError` (a rules subclass) and exit `1` with a review report and
+no CSV.
+
+### Future work
+
+**Targeted retry.** Today, fixing a withheld company means fixing the data and
+re-running the whole scope. A `--from-withheld-csv` / `--company-ids` flag
+would let Ops re-push a specific reviewed set without recomputing everything.
+Not implemented.

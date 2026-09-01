@@ -15,6 +15,7 @@ Load failures raise RegistryError.
 from __future__ import annotations
 
 import csv
+import difflib
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -134,3 +135,33 @@ def event_type_lookup() -> dict[str, str]:
 def event_date_lookup() -> dict[str, date]:
     """canonical event name -> Event Date."""
     return {name: entry.event_date for name, entry in EVENT_REGISTRY.items()}
+
+
+def validate_event_scope(event_name: str) -> None:
+    """Confirm --event names a real appendage, or raise with close matches.
+
+    Exact match, because that is what the scope filter itself does against
+    contact events_attended. A near miss would select zero companies, write
+    nothing, and look exactly like a clean run over an event nobody attended
+    — so it has to fail at startup instead.
+    """
+    name = (event_name or "").strip()
+    if name in EVENT_REGISTRY:
+        return
+
+    suggestions = difflib.get_close_matches(name, EVENT_REGISTRY, n=5, cutoff=0.5)
+    if suggestions:
+        hint = "Closest registry names:\n" + "\n".join(
+            f"    {candidate}" for candidate in suggestions
+        )
+    else:
+        hint = (
+            f"Nothing in the registry looks close. It holds "
+            f"{len(EVENT_REGISTRY)} event names."
+        )
+    raise RegistryError(
+        f"--event {event_name!r} is not an Events Attended Appendage in "
+        f"{_REGISTRY_CSV.name}. Scope is matched against contact "
+        f"events_attended exactly, so a near miss would quietly select zero "
+        f"companies.\n{hint}"
+    )

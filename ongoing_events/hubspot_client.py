@@ -6,10 +6,16 @@ rules live here: no event-type logic, no event names, no domain exclusions.
 Those are in registry.py / company_rules.py.
 
 The API-shape findings and tripwires documented on the methods below were all
-verified against the live portal on 2026-08-03; treat the docstrings as a record
-of what was actually observed rather than assumptions.
+verified against the live portal (reads 2026-08-03/04, the company write
+2026-09-01); treat the docstrings as a record of what was actually observed
+rather than assumptions.
+
+This module both reads and writes: batch_update_companies() is the only writer,
+and it only ever touches the four company event properties. Contact properties
+are Ops-owned and are never written from here.
 
 Auth: reads HUBSPOT_TOKEN from the environment (or a local .env / .env.local).
+Needs CRM companies WRITE in addition to the read scopes.
 """
 
 from __future__ import annotations
@@ -18,7 +24,6 @@ import os
 import sys
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -53,16 +58,16 @@ NO_ASSOCIATIONS_SUBCATEGORY = "crm.associations.NO_ASSOCIATIONS_FOUND"
 COMPANY_BATCH_LIMIT = 100
 ASSOCIATIONS_BATCH_LIMIT = 1000
 
+# VERIFIED 2026-09-01 against the live portal: batch/update accepts 100 inputs
+# and returns HTTP 400 ("The maximum number of inputs supported in a batch is
+# 100") at 101 — the same cap as batch/read, confirmed rather than assumed.
+COMPANY_WRITE_BATCH_LIMIT = 100
+
 # Contact properties Ops maintains by hand. Internal names confirmed against the
 # live portal 2026-08-04: events_attended is a string/textarea,
 # high_engagement_attendee is an enumeration with options Yes / No.
 CONTACT_EVENTS_PROPERTY = "events_attended"
 CONTACT_HIGH_ENGAGEMENT_PROPERTY = "high_engagement_attendee"
-
-# The contact property that actually tracks record-level modification in this
-# portal. See search_contacts_modified_since() — hs_lastmodifieddate is empty on
-# contacts here and silently matches nothing.
-CONTACT_MODIFIED_PROPERTY = "lastmodifieddate"
 
 # The four company properties this project maintains. Single source of truth for
 # search filters and for the batch-read that powers tripwires / CSV columns.
@@ -92,11 +97,31 @@ class HubSpotError(RuntimeError):
     pass
 
 
-def _iso_utc(value: datetime) -> str:
-    """Format a datetime as the UTC ISO-8601 string HubSpot search expects."""
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+# ---------------------------------------------------------------------------
+# Verbosity
+#
+# Lives here rather than in run_output.py because this is the lowest-level
+# shared module (it already owns env loading), so every other module can import
+# vprint without creating a cycle. Default off: a normal run prints a short
+# verdict, and per-batch progress is debugging noise.
+# ---------------------------------------------------------------------------
+
+_VERBOSE = False
+
+
+def set_verbose(enabled: bool) -> None:
+    global _VERBOSE
+    _VERBOSE = enabled
+
+
+def is_verbose() -> bool:
+    return _VERBOSE
+
+
+def vprint(*args: Any, **kwargs: Any) -> None:
+    """print() that only speaks when --verbose is on."""
+    if _VERBOSE:
+        print(*args, **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -157,6 +182,18 @@ class ContactCompanyAssociations:
     contacts_with_no_company: set[str] = field(default_factory=set)
 
 
+@dataclass
+class BatchUpdateResult:
+    """Outcome of a company batch write, per record.
+
+    failed carries (company_id, reason) rather than bare IDs so the review
+    report can say why without a second lookup.
+    """
+
+    succeeded: list[str] = field(default_factory=list)
+    failed: list[tuple[str, str]] = field(default_factory=list)
+
+
 # ---------------------------------------------------------------------------
 # Client
 # ---------------------------------------------------------------------------
@@ -215,72 +252,35 @@ class HubSpotClient:
         return str(self._request("GET", "/account-info/v3/details").get("portalId"))
 
     # -- contact search -------------------------------------------------
-    def search_contacts_modified_since(
-        self,
-        cutoff_date: datetime | None,
-        until_date: datetime | None = None,
-    ) -> list[str]:
-        """Contact IDs carrying event data, optionally bounded by modified date.
+    def search_contacts_with_event_data(self) -> list[str]:
+        """Every contact ID carrying event data, portal-wide and undated.
 
-        VERIFIED 2026-08-04 against the live portal, and the verification changed
-        the implementation. The property to filter on is `lastmodifieddate`, NOT
-        `hs_lastmodifieddate`:
+        This is the universe the whole run is built on. It is deliberately NOT
+        scoped: which COMPANIES get touched is decided later by --event, and
+        once a company is in scope its properties are recomputed from all of
+        its event-bearing contacts. Narrowing here would turn a full recompute
+        into a partial one.
 
-            hs_lastmodifieddate  -> None on every contact sampled; a GTE search
-                                    returns total=0 for every cutoff tried, out
-                                    to 10 years. It is not populated on the
-                                    contact object in this portal.
-            lastmodifieddate     -> populated, and GTE returns sane, monotonic
-                                    totals (now-1d: 3052, now-7d: 8469,
-                                    now-30d: 38227, all-time: 39625).
+        Carrying event data means a non-empty events_attended OR
+        high_engagement_attendee=Yes. The second disjunct matters twice over:
+        Ops can flag a booth scan as high-engagement without naming an event,
+        and pulling those records in is what lets the run report the ones that
+        never got an event name filled in (see the data-quality flag in
+        company_fill.py).
 
-        Filtering on hs_lastmodifieddate would therefore have silently selected
-        ZERO companies for reprocessing on every incremental run — a no-op script
-        that looks like a clean run. That is the exact failure mode this project
-        keeps guarding against, so the property name is not a detail to gloss.
-
-        It is still record-level, not property-level: any change to a contact
-        (email open, form fill, owner change) bumps it, so a date window selects
-        more contacts than "contacts whose events_attended changed". That is
-        acceptable and intended — a wider company set just gets recomputed from
-        scratch, and recomputation is idempotent.
-
-        Every query is AND-ed with "carries event data at all", which bounds the
-        blast radius to the ~2.6k event contacts instead of the ~39.6k contact
-        database. Carrying event data means a non-empty events_attended OR
-        high_engagement_attendee=Yes; the second disjunct matters because Ops can
-        flag a booth scan as high-engagement without naming an event, and
-        dropping those would undercount high engagement at the company level.
-
-        cutoff_date=None (--all-time) means "every contact with event data",
-        never "every contact in the portal".
+        This bounds the query to the ~2.6k event contacts rather than the
+        ~39.6k contact database, without any date filter.
         """
-        filters_common: list[dict[str, Any]] = []
-        if cutoff_date is not None:
-            filters_common.append(
-                {
-                    "propertyName": CONTACT_MODIFIED_PROPERTY,
-                    "operator": "GTE",
-                    "value": _iso_utc(cutoff_date),
-                }
-            )
-        if until_date is not None:
-            filters_common.append(
-                {
-                    "propertyName": CONTACT_MODIFIED_PROPERTY,
-                    "operator": "LTE",
-                    "value": _iso_utc(until_date),
-                }
-            )
-
         # Separate filterGroups are OR-ed by HubSpot; filters inside one group
-        # are AND-ed. So this reads: (has events_attended AND in window) OR
-        # (high_engagement_attendee=Yes AND in window).
+        # are AND-ed. So this reads: has events_attended OR
+        # high_engagement_attendee=Yes.
         filter_groups = [
             {
                 "filters": [
-                    {"propertyName": CONTACT_EVENTS_PROPERTY, "operator": "HAS_PROPERTY"},
-                    *filters_common,
+                    {
+                        "propertyName": CONTACT_EVENTS_PROPERTY,
+                        "operator": "HAS_PROPERTY",
+                    }
                 ]
             },
             {
@@ -289,8 +289,7 @@ class HubSpotClient:
                         "propertyName": CONTACT_HIGH_ENGAGEMENT_PROPERTY,
                         "operator": "EQ",
                         "value": "Yes",
-                    },
-                    *filters_common,
+                    }
                 ]
             },
         ]
@@ -329,8 +328,8 @@ class HubSpotClient:
                     f"Contact search hit the {SEARCH_RESULT_CEILING}-record paging "
                     f"ceiling with more pages still available (HubSpot's search API "
                     f"cannot page past it). The result set would be silently truncated, "
-                    f"so stopping instead. Narrow the date window, or switch this to a "
-                    f"chunked-by-date query."
+                    f"so stopping instead. The universe query has no date filter to "
+                    f"narrow, so this needs a chunked query (e.g. by createdate)."
                 )
 
         unique_ids = sorted(set(contact_ids))
@@ -342,7 +341,7 @@ class HubSpotClient:
                 f"  !! WARNING: contact search declared total={reported_total} but "
                 f"{len(unique_ids)} unique IDs were collected "
                 f"({len(contact_ids)} before de-duplication). Verify before trusting "
-                f"this run — a short result set silently shrinks the company scope.",
+                f"this run - a short result set silently shrinks the company scope.",
                 file=sys.stderr,
             )
         return unique_ids
@@ -467,7 +466,7 @@ class HubSpotClient:
 
         if PRIMARY_ASSOCIATION_TYPE_ID_OVERRIDE is not None:
             self._primary_association_type_id = PRIMARY_ASSOCIATION_TYPE_ID_OVERRIDE
-            print(
+            vprint(
                 f"  Using PRIMARY_ASSOCIATION_TYPE_ID_OVERRIDE="
                 f"{PRIMARY_ASSOCIATION_TYPE_ID_OVERRIDE} (discovery skipped)."
             )
@@ -496,11 +495,11 @@ class HubSpotClient:
             print(
                 f"  !! NOTE: discovered primary association typeId {type_id}, but "
                 f"{PRIMARY_ASSOCIATION_TYPE_ID_EXPECTED} was observed in this portal on "
-                f"2026-08-03. The portal's association config may have changed — "
+                f"2026-08-03. The portal's association config may have changed - "
                 f"verify before trusting the output.",
                 file=sys.stderr,
             )
-        print(f"  Discovered primary contact->company association type ID: {type_id}")
+        vprint(f"  Discovered primary contact->company association type ID: {type_id}")
         self._primary_association_type_id = type_id
         return type_id
 
@@ -529,7 +528,7 @@ class HubSpotClient:
         total_batches = (len(unique_ids) + ASSOCIATIONS_BATCH_LIMIT - 1) // ASSOCIATIONS_BATCH_LIMIT
         for i in range(0, len(unique_ids), ASSOCIATIONS_BATCH_LIMIT):
             chunk = unique_ids[i : i + ASSOCIATIONS_BATCH_LIMIT]
-            print(
+            vprint(
                 f"  {progress_label}, batch "
                 f"{i // ASSOCIATIONS_BATCH_LIMIT + 1}/{total_batches} "
                 f"({len(chunk)} contacts)..."
@@ -604,7 +603,7 @@ class HubSpotClient:
                 if len(primary_to_ids) > 1:
                     print(
                         f"  !! WARNING: contact {contact_id} has {len(primary_to_ids)} "
-                        f"companies marked primary — using the first, but this "
+                        f"companies marked primary - using the first, but this "
                         f"shouldn't happen. Investigate.",
                         file=sys.stderr,
                     )
@@ -615,22 +614,24 @@ class HubSpotClient:
             # API) vs "has a company but none flagged primary" (our filter
             # dropped it). The second is the more interesting data-quality
             # signal, so don't let it hide inside a single lumped count.
+            # Verbose-only: the review report carries the same finding with the
+            # contact rows attached, so this is a debugging duplicate.
             has_company_no_primary = [
                 c for c in unresolved if c not in assoc.contacts_with_no_company
             ]
-            print(
+            vprint(
                 f"\n  !! {len(unresolved)} of {len(unique_ids)} contacts had no resolvable "
                 f"primary company; excluded from the company-level rollup.",
                 file=sys.stderr,
             )
-            print(
+            vprint(
                 f"       {len(unresolved) - len(has_company_no_primary)} have no company "
                 f"association at all (API reported NO_ASSOCIATIONS_FOUND).",
                 file=sys.stderr,
             )
-            print(
+            vprint(
                 f"       {len(has_company_no_primary)} DO have a company but none flagged "
-                f"primary — these are worth a look. Sample: {has_company_no_primary[:10]}",
+                f"primary - these are worth a look. Sample: {has_company_no_primary[:10]}",
                 file=sys.stderr,
             )
 
@@ -660,6 +661,74 @@ class HubSpotClient:
     def batch_read_companies(self, company_ids: list[str], properties: list[str]) -> dict[str, dict]:
         return self._batch_read_objects("companies", company_ids, properties)
 
+    # -- company write ----------------------------------------------------
+    def batch_update_companies(
+        self, updates: dict[str, dict[str, str]]
+    ) -> BatchUpdateResult:
+        """Write company properties in batches of 100. {company_id: {prop: value}}.
+
+        VERIFIED 2026-09-01 against the live portal on company 57728984745, and
+        the verification is the reason this method reads the response body:
+
+            101 inputs   -> HTTP 400, max-inputs-is-100. Cap confirmed, not
+                            inherited from the read endpoint by assumption.
+            bad IDs      -> HTTP 200 with status "COMPLETE", results [], and the
+                            failures in body["errors"], each error grouping the
+                            offending IDs under context.ids.
+
+        So a caller that trusts the status code sees a clean run while every
+        single write silently failed. That is precisely the silent-failure mode
+        this project keeps getting bitten by, so failures are collected from the
+        body and handed back rather than inferred from HTTP.
+
+        Returns the succeeded IDs and (company_id, reason) for each failure.
+        Does not raise on per-object failures — the caller needs the succeeded
+        list to report what did land before it exits non-zero. Transport-level
+        failures still raise HubSpotError out of _request().
+        """
+        result = BatchUpdateResult()
+        company_ids = sorted(updates)
+        total_batches = (
+            len(company_ids) + COMPANY_WRITE_BATCH_LIMIT - 1
+        ) // COMPANY_WRITE_BATCH_LIMIT
+
+        for batch_num, i in enumerate(
+            range(0, len(company_ids), COMPANY_WRITE_BATCH_LIMIT), start=1
+        ):
+            chunk = company_ids[i : i + COMPANY_WRITE_BATCH_LIMIT]
+            vprint(
+                f"  writing companies, batch {batch_num}/{total_batches} "
+                f"({len(chunk)} companies)..."
+            )
+            data = self._request(
+                "POST",
+                "/crm/v3/objects/companies/batch/update",
+                json={
+                    "inputs": [
+                        {"id": cid, "properties": updates[cid]} for cid in chunk
+                    ]
+                },
+            )
+
+            written = {str(row.get("id")) for row in data.get("results") or []}
+            for error in data.get("errors") or []:
+                message = error.get("message") or error.get("category") or "unknown"
+                failed_ids = (error.get("context") or {}).get("ids") or []
+                for cid in failed_ids:
+                    result.failed.append((str(cid), message))
+            # Anything neither confirmed written nor named in an error is
+            # unaccounted for; treat it as failed rather than assume success.
+            reported_failed = {cid for cid, _ in result.failed}
+            for cid in chunk:
+                if cid in written:
+                    result.succeeded.append(cid)
+                elif cid not in reported_failed:
+                    result.failed.append(
+                        (cid, "not present in results or errors in the batch response")
+                    )
+
+        return result
+
     def batch_read_contacts(self, contact_ids: list[str], properties: list[str]) -> dict[str, dict]:
         return self._batch_read_objects("contacts", contact_ids, properties)
 
@@ -681,7 +750,7 @@ class HubSpotClient:
             range(0, len(unique_ids), COMPANY_BATCH_LIMIT), start=1
         ):
             chunk = unique_ids[i : i + COMPANY_BATCH_LIMIT]
-            print(
+            vprint(
                 f"  {progress_label}, batch {batch_num}/{total_batches} "
                 f"({len(chunk)} companies)..."
             )
