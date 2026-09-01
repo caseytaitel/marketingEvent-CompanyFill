@@ -14,7 +14,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from company_rules import (  # noqa: E402
     CompanyEventProfile,
@@ -22,11 +22,13 @@ from company_rules import (  # noqa: E402
 )
 from run_output import (  # noqa: E402
     STRANDED_WITHHOLD_REASON,
+    MissingPrimaryContact,
     RunReport,
     flag_reason_for_company,
     iter_approved_companies,
     record_withhold_reasons,
     write_company_csv,
+    write_review_report,
     write_withheld_companies_csv,
 )
 
@@ -52,11 +54,9 @@ def _report(*, stranded_withheld: set[str] | None = None, **kwargs) -> RunReport
     so a test that sets regressions without recording reasons would not be
     exercising the real path.
     """
-    report = RunReport(
-        scope_label="test",
-        started_at=datetime(2026, 8, 8, 12, 0, 0),
-        **kwargs,
-    )
+    kwargs.setdefault("scope_label", "test")
+    kwargs.setdefault("started_at", datetime(2026, 8, 8, 12, 0, 0))
+    report = RunReport(**kwargs)
     record_withhold_reasons(report, stranded_withheld or set())
     return report
 
@@ -441,6 +441,72 @@ def test_needs_attention_false_when_only_excluded_domains() -> None:
 def test_needs_attention_true_when_companies_are_withheld() -> None:
     report = _report(withheld_review_company_count=3)
     assert report.needs_attention is True
+
+
+def test_review_report_puts_census_below_findings() -> None:
+    """Action first: verdict + REVIEW, then findings, then how-it-worked."""
+    report = _report(
+        scope_label='--event "Cardinals Game"',
+        universe_contact_count=3073,
+        total_event_company_count=1998,
+        trigger_contact_count=9,
+        in_scope_company_count=8,
+        hubspot_write_mode="written",
+        hubspot_written_count=8,
+        missing_primary=[
+            MissingPrimaryContact(
+                contact_id="177",
+                first_name="Shantanu",
+                last_name="Pal",
+                email="spal@example.com",
+                events_attended="Cybersecurity Summit - NYC - 11/19/25",
+            )
+        ],
+    )
+    report.finished_at = datetime(2026, 8, 8, 12, 0, 24)
+    report.csv_path = Path("marketing_event_company_ongoing_fill.csv")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "report.md"
+        write_review_report(report, path)
+        text = path.read_text(encoding="utf-8")
+
+    assert text.index("## WROTE 8 companies") < text.index(
+        "REVIEW — 1 contact with no primary company (portal-wide; not this event)"
+    )
+    assert text.index("## Contacts with event data but no primary company") < text.index(
+        "### 1. Census (portal-wide)"
+    )
+    assert "### 2. Scope (this run)" in text
+    assert "### 3. Recompute and write (in-scope companies only)" in text
+    assert "Event-bearing contacts | 3073" in text
+    assert "full recompute" not in text
+    assert "## What to do" not in text
+    assert "## Nothing needs attention" not in text
+    # Empty categories stay hidden.
+    assert "## High engagement without events attended" not in text
+    assert "## Withheld companies" not in text
+
+
+def test_review_report_hides_review_lines_on_a_clean_run() -> None:
+    report = _report(
+        scope_label="--all-time (every company with an event-bearing contact)",
+        universe_contact_count=10,
+        total_event_company_count=4,
+        trigger_contact_count=10,
+        in_scope_company_count=4,
+        hubspot_write_mode="skipped",
+        hubspot_skipped_unchanged_count=4,
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "report.md"
+        write_review_report(report, path)
+        text = path.read_text(encoding="utf-8")
+
+    assert "REVIEW —" not in text
+    assert "### 1. Census (portal-wide)" in text
+    assert "Already up to date (skipped) | 4" in text
+    assert "Withheld (never written) | 0" in text
 
 
 def main() -> int:

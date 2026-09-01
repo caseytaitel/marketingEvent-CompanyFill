@@ -19,9 +19,9 @@ Files land under output/YYYY-MM-DD/ (same-day runs overwrite that folder):
       omitted (and any leftover same-day file is deleted).
 
   ongoing_review_report.md
-      Verdict, what to do next, and the findings that are not company rows in
-      the withheld CSV (unmatched events, contacts with no primary company,
-      high engagement with no events attended).
+      Verdict, stacked REVIEW lines, then finding sections (hidden when
+      empty). Census / scope / write tables sit at the bottom as a reminder
+      of how the numbers were built.
 """
 
 from __future__ import annotations
@@ -446,120 +446,157 @@ def write_withheld_companies_csv(
     report.withheld_review_company_count = written
 
 
-def _what_to_do(report: RunReport) -> list[str]:
-    """The numbered worklist, built from whatever actually tripped."""
-    todo: list[str] = []
+def _portal_wide_tag(report: RunReport) -> str:
+    """Suffix for findings collected on the universe, not the named event."""
+    if report.scope_label.startswith("--all-time"):
+        return " (portal-wide)"
+    return " (portal-wide; not this event)"
+
+
+def _report_review_lines(report: RunReport) -> list[str]:
+    """One REVIEW line per live finding category, for the top of the report.
+
+    Portal-wide findings get tagged so an `--event` run does not look like it
+    discovered them on this event. Terminal output still uses the shorter
+    `review_modifier()` join.
+    """
+    lines: list[str] = []
+    portal = _portal_wide_tag(report)
     if report.unmatched_error:
-        todo.append(
-            "Add the missing event name(s) to "
-            "`ongoing_events/input/marketingEventsRegistry.csv`, or fix the "
-            "typo on the contact, then re-run. Nothing was written."
-        )
+        n = len(report.unmatched_error.unmatched)
+        lines.append(f"REVIEW — {n} unmatched event name(s) (this run)")
     if report.fatal_error:
-        todo.append(f"Investigate the run failure: {report.fatal_error}")
+        lines.append("REVIEW — run failure (see below)")
     if report.hubspot_failed:
-        todo.append(
-            f"{len(report.hubspot_failed)} company write(s) failed — re-run to "
-            f"retry. The companies that did land are skipped as unchanged, so a "
-            f"re-run only retries the failures."
+        lines.append(
+            f"REVIEW — {len(report.hubspot_failed)} HubSpot write(s) failed "
+            f"(this run)"
         )
     if report.withheld_review_company_count:
-        todo.append(
-            f"Review `{WITHHELD_CSV_FILENAME}` "
-            f"({report.withheld_review_company_count} row(s)). None of these "
-            f"were written to HubSpot; each row's `flag_reason` says why."
-        )
+        n = report.withheld_review_company_count
+        noun = "company" if n == 1 else "companies"
+        lines.append(f"REVIEW — {n} {noun} withheld")
     if report.missing_primary:
-        todo.append(
-            f"Fix {len(report.missing_primary)} contact(s) whose event data "
-            f"cannot roll up to any company (see below)."
-        )
+        n = len(report.missing_primary)
+        noun = "contact" if n == 1 else "contacts"
+        lines.append(f"REVIEW — {n} {noun} with no primary company{portal}")
     if report.high_engagement_without_events:
-        todo.append(
-            f"Fill in `events_attended` for "
-            f"{len(report.high_engagement_without_events)} contact(s) flagged "
-            f"high-engagement with no event named — or clear the flag if it was "
-            f"set in error."
+        n = len(report.high_engagement_without_events)
+        noun = "contact" if n == 1 else "contacts"
+        lines.append(
+            f"REVIEW — {n} {noun} high-engagement with no events{portal}"
         )
     if report.volume_warning:
-        todo.append("Confirm the scope flag was what you intended (see below).")
-    return todo
+        lines.append("REVIEW — volume warning (this run)")
+    return lines
 
 
-def _add_verdict_section(add, report: RunReport) -> None:
-    headline, _ = run_verdict(report)
-    add("# Ongoing marketing-event company fill — review report")
-    add("")
-    add(f"## {headline}")
-    add("")
-
-    duration = report.duration_seconds
+def _kv_table(add, rows: list[tuple[str, str]]) -> None:
     add("| | |")
     add("|---|---|")
-    add(f"| Run started | {report.started_at:%Y-%m-%d %H:%M:%S} (local) |")
-    if duration is not None:
-        add(f"| Duration | {duration:.1f}s |")
-    add(f"| Scope | {report.scope_label} |")
-    add(f"| Contacts matching the scope | {report.trigger_contact_count} |")
-    add(
-        f"| Companies in scope | {report.in_scope_company_count} of "
-        f"{report.total_event_company_count} with any event history |"
+    for label, value in rows:
+        add(f"| {label} | {value} |")
+    add("")
+
+
+def _add_how_this_run_worked(add, report: RunReport) -> None:
+    """Census → scope → write, always present. Zeros in stage 3 stay visible."""
+    add("---")
+    add("")
+    add("### 1. Census (portal-wide)")
+    add("")
+    _kv_table(
+        add,
+        [
+            ("Event-bearing contacts", str(report.universe_contact_count)),
+            (
+                "Unique primary companies of those contacts",
+                str(report.total_event_company_count),
+            ),
+        ],
     )
-    add(
-        f"| Event-bearing contacts examined | "
-        f"{report.universe_contact_count} (full recompute) |"
+    add("### 2. Scope (this run)")
+    add("")
+    share = (
+        f"{report.in_scope_company_count} / {report.total_event_company_count}"
+        if report.total_event_company_count
+        else f"{report.in_scope_company_count} / 0"
     )
+    _kv_table(
+        add,
+        [
+            ("Contacts matching the scope", str(report.trigger_contact_count)),
+            ("Companies in scope", str(report.in_scope_company_count)),
+            ("Share of event-history companies", share),
+        ],
+    )
+    add("### 3. Recompute and write (in-scope companies only)")
+    add("")
+    add(
+        "Each in-scope company is fully recomputed from all of its "
+        "event-bearing contacts."
+    )
+    add("")
+    write_rows: list[tuple[str, str]] = []
     if report.hubspot_write_mode == "dry_run":
-        add(
-            f"| Would write to HubSpot | {report.hubspot_would_write_count} "
-            f"(dry run — nothing was written) |"
+        write_rows.append(
+            (
+                "Would write to HubSpot",
+                f"{report.hubspot_would_write_count} (dry run — nothing was written)",
+            )
         )
     else:
-        add(f"| Written to HubSpot | {report.hubspot_written_count} |")
-    add(
-        f"| Already up to date (skipped) | "
-        f"{report.hubspot_skipped_unchanged_count} |"
+        write_rows.append(("Written to HubSpot", str(report.hubspot_written_count)))
+    write_rows.append(
+        ("Already up to date (skipped)", str(report.hubspot_skipped_unchanged_count))
     )
     if report.hubspot_failed:
-        add(f"| **Failed to write** | {len(report.hubspot_failed)} |")
-    add(f"| Withheld (never written) | {report.withheld_review_company_count} |")
-    add(f"| Rows in the audit CSV | {report.written_company_count} |")
-    add("")
+        write_rows.append(("Failed to write", str(len(report.hubspot_failed))))
+    write_rows.append(
+        ("Withheld (never written)", str(report.withheld_review_company_count))
+    )
+    write_rows.append(("Audit CSV rows", str(report.written_company_count)))
+    _kv_table(add, write_rows)
 
     if report.csv_path:
         add(f"- **Audit CSV:** `{report.csv_path.name}`")
     if report.withheld_csv_path:
         add(f"- **Withheld review CSV:** `{report.withheld_csv_path.name}`")
-    add("")
+    if report.csv_path or report.withheld_csv_path:
+        add("")
 
 
 def write_review_report(report: RunReport, out_path: Path) -> Path:
     """Write the human-facing report. Always written, even on a clean run.
 
-    Withheld company rows are not listed here — they live in
-    withheld_companies_review.csv, one row each with a flag_reason.
+    Layout: header + verdict + stacked REVIEW lines, then finding sections
+    (omitted when empty), then census / scope / write. Withheld company rows
+    live in withheld_companies_review.csv — this file only points at them.
     """
     out_path.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
     add = lines.append
 
-    _add_verdict_section(add, report)
+    add("# Ongoing marketing-event company fill")
+    add("")
+    add(f"**Scope:** `{report.scope_label}`")
+    duration = report.duration_seconds
+    if duration is not None:
+        add(f"**Duration:** {duration:.1f}s")
+    add("")
+    headline, _ = run_verdict(report)
+    add(f"## {headline}")
+    add("")
+    review_lines = _report_review_lines(report)
+    for line in review_lines:
+        add(line)
+    if review_lines:
+        add("")
 
-    todo = _what_to_do(report)
-    if todo:
-        add("## What to do")
+    if report.fatal_error:
+        add("## Run failure")
         add("")
-        for number, item in enumerate(todo, start=1):
-            add(f"{number}. {item}")
-        add("")
-    elif not report.excluded_by_domain:
-        add("## Nothing needs attention")
-        add("")
-        add(
-            "No unmatched event names, no regressions, no stranded companies, "
-            "no contacts stranded without a primary company, and the run size "
-            "looked normal."
-        )
+        add(report.fatal_error)
         add("")
 
     if report.unmatched_error:
@@ -662,19 +699,22 @@ def write_review_report(report: RunReport, out_path: Path) -> Path:
             )
         add("")
 
-    if report.regressions:
-        add("## Regressions withheld")
+    if report.withheld_review_company_count:
+        add("## Withheld companies")
         add("")
         add(
-            f"{len(report.regressions)} company(ies) computed LOWER than the "
-            f"values HubSpot already holds, so they were withheld. Full rows are "
-            f"in `{WITHHELD_CSV_FILENAME}`."
+            f"{report.withheld_review_company_count} company(ies) were held "
+            f"back and never written. Full rows are in "
+            f"`{WITHHELD_CSV_FILENAME}`."
         )
         add("")
-        for company_id in sorted(report.regressions):
+        excluded_ids = {cid for cid, _ in report.excluded_by_domain}
+        for company_id in sorted(report.withhold_reasons):
+            if company_id in excluded_ids:
+                continue
             add(
                 f"- {_company_link(report.portal_id, company_id)} — "
-                f"{flag_reason_for_company(company_id, report)}"
+                f"{report.withhold_reasons[company_id]}"
             )
         add("")
 
@@ -697,6 +737,8 @@ def write_review_report(report: RunReport, out_path: Path) -> Path:
         for company_id, name in report.excluded_by_domain:
             add(f"- {company_id} — {name}")
         add("")
+
+    _add_how_this_run_worked(add, report)
 
     out_path.write_text("\n".join(lines), encoding="utf-8")
     return out_path
