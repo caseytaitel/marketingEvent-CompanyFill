@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Marketing-event registry — load and look up, no API calls.
 
-Source of truth: ongoing_events/input/marketingEventsRegistry.csv. Code reads
+Source of truth: ongoing_events/input/MER.csv. Code reads
 exactly two columns:
 
   Lead Source Description / Events Attended Appendage
@@ -38,7 +38,7 @@ EXCLUDED_COMPANY_DOMAINS = {"realm.security"}
 
 _VALID_EVENT_TYPES = frozenset({"Channel", "General", "Realm Hosted"})
 _REGISTRY_CSV = (
-    Path(__file__).resolve().parent / "input" / "marketingEventsRegistry.csv"
+    Path(__file__).resolve().parent / "input" / "MER.csv"
 )
 
 # Columns the ongoing rollup actually reads. Named explicitly so a future

@@ -86,7 +86,7 @@ class UnmatchedEventError(OngoingAggregationError):
     """An events_attended string has no row in the registry.
 
     A hard stop, not a skip. This fires whenever Ops adds a new event to a
-    contact before adding the corresponding row to marketingEventsRegistry.csv,
+    contact before adding the corresponding row to MER.csv,
     which is the intended behaviour: a silently-skipped event name would
     undercount that company's distinct_marketing_events_attended and the
     undercount would then look like a legitimate value forever.
@@ -110,7 +110,7 @@ class UnmatchedEventError(OngoingAggregationError):
                 lines.append(f"      ... and {len(hits) - 10} more")
         lines.append(
             "Add a row for each event to "
-            "ongoing_events/input/marketingEventsRegistry.csv (with its "
+            "ongoing_events/input/MER.csv (with its "
             "Event Type: Channel, General or Realm Hosted), or fix the typo on "
             "the contact, then re-run. Nothing was written."
         )

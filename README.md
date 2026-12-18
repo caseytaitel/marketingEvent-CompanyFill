@@ -35,7 +35,7 @@ permanently Ops's job, and the token deliberately has no contacts-write scope.
 
 ## Registry contract
 
-Runtime source of truth: `ongoing_events/input/marketingEventsRegistry.csv`,
+Runtime source of truth: `ongoing_events/input/MER.csv`,
 loaded by `ongoing_events/registry.py`. Code reads exactly two columns;
 everything else is Ops reference only.
 
@@ -234,7 +234,7 @@ periodically to flush these out.
 | `ongoing_events/test_run_output.py` | Unit tests for CSV helpers |
 | `ongoing_events/test_hubspot_write.py` | Unit tests for the write path |
 | `ongoing_events/test_scope.py` | End-to-end tests for scope, data quality, exit codes |
-| `ongoing_events/input/marketingEventsRegistry.csv` | Runtime source of truth |
+| `ongoing_events/input/MER.csv` | Runtime source of truth |
 | `ongoing_events/output/` | Per-run CSV + review report (gitignored) |
 
 Data flow:
@@ -273,7 +273,7 @@ read the audit CSV. Every difference should be explainable.
 ## Extending / maintaining
 
 **Add a new event** — append a row to
-`ongoing_events/input/marketingEventsRegistry.csv` with at least
+`ongoing_events/input/MER.csv` with at least
 `Event Type` (`Channel`, `General` or `Realm Hosted`) and
 `Lead Source Description / Events Attended Appendage`. The event name must
 match what Ops types into contacts exactly. That same string is what you pass

@@ -604,7 +604,7 @@ def write_review_report(report: RunReport, out_path: Path) -> Path:
         add("")
         add(
             "One or more `events_attended` values are not in "
-            "`ongoing_events/input/marketingEventsRegistry.csv`. **Nothing was "
+            "`ongoing_events/input/MER.csv`. **Nothing was "
             "written to HubSpot and no CSV was produced.** This is the expected "
             "outcome when Ops adds a new event to contacts before adding the "
             "registry row — add the row (with its Event Type) and "
