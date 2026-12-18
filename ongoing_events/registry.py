@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Marketing-event registry — load and look up, no API calls.
 
-Source of truth: ongoing_events/input/marketingEventsRegistry.csv. Code reads:
+Source of truth: ongoing_events/input/marketingEventsRegistry.csv. Code reads
+exactly two columns:
 
-  Events Attended Appendage  — lookup key (matches contact events_attended)
-  Event Type                 — Channel | General | Realm Hosted
-  Event Date                 — calendar date for the event
-                               (parsed via date_scope.try_parse_ops_date)
+  Lead Source Description / Events Attended Appendage
+      — the event name: lookup key, matches contact events_attended exactly,
+        and is the value passed to --event
+  Event Type
+      — Channel | General | Realm Hosted
 
-Everything else in the CSV is Ops reference only and is ignored here.
+Everything else in the CSV (Category, Sub-category, Lead Source) is Ops
+reference only and is ignored here.
 Load failures raise RegistryError.
 """
 
@@ -17,16 +20,13 @@ from __future__ import annotations
 import csv
 import difflib
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
-
-from date_scope import try_parse_ops_date
 
 
 class RegistryError(RuntimeError):
     """Raised when the registry CSV can't support the configured rules.
 
-    Registry-owned (load / column / date problems). Separate from HubSpotError
+    Registry-owned (load / column / type problems). Separate from HubSpotError
     and from company_rules.OngoingAggregationError so each layer has one
     failure type; company_fill catches all three at the top level.
     """
@@ -43,9 +43,9 @@ _REGISTRY_CSV = (
 
 # Columns the ongoing rollup actually reads. Named explicitly so a future
 # registry edit that renames one fails loudly at load time.
-_REQUIRED_COLUMNS = frozenset(
-    {"Events Attended Appendage", "Event Type", "Event Date"}
-)
+EVENT_NAME_COLUMN = "Lead Source Description / Events Attended Appendage"
+EVENT_TYPE_COLUMN = "Event Type"
+_REQUIRED_COLUMNS = frozenset({EVENT_NAME_COLUMN, EVENT_TYPE_COLUMN})
 
 
 @dataclass(frozen=True)
@@ -54,32 +54,24 @@ class EventRegistryEntry:
 
     event_name: str
     event_type: str  # "Channel" | "General" | "Realm Hosted"
-    event_date: date
-
-
-def _parse_event_date(raw: str, *, path: Path, row_num: int) -> date:
-    parsed = try_parse_ops_date(raw)
-    if parsed is None:
-        raise RegistryError(
-            f"Registry CSV {path} row {row_num}: Event Date {raw!r} is not a "
-            f"recognised date (expected MM/DD/YY)"
-        )
-    return parsed
 
 
 def load_event_registry(
     csv_path: str | Path,
 ) -> dict[str, EventRegistryEntry]:
-    """Load the event registry keyed by Events Attended Appendage.
+    """Load the event registry keyed by event name.
 
-    Empty separator rows (blank appendage) are skipped. Duplicate appendage
-    keys, blank Event Type/Date on a real row, or an Event Type other than
-    Channel/General/Realm Hosted are hard errors.
+    Empty separator rows (blank event name) are skipped. Duplicate event
+    names, or an Event Type other than Channel/General/Realm Hosted (blank
+    included) on a real row, are hard errors.
     """
     path = Path(csv_path)
     loaded: dict[str, EventRegistryEntry] = {}
 
-    with path.open(encoding="utf-8", newline="") as f:
+    # utf-8-sig: a sheet exported with a byte-order mark would otherwise turn
+    # the first header into "\ufeffCategory". Harmless today (Category is not
+    # read) but it would break silently if the column order ever changed.
+    with path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         if reader.fieldnames is None or not _REQUIRED_COLUMNS.issubset(
             set(reader.fieldnames)
@@ -90,18 +82,18 @@ def load_event_registry(
             )
 
         for row_num, row in enumerate(reader, start=2):
-            event_name = (row.get("Events Attended Appendage") or "").strip()
+            event_name = (row.get(EVENT_NAME_COLUMN) or "").strip()
             if not event_name:
                 # Blank separator rows in the Ops sheet — skip, don't fail.
                 continue
 
             if event_name in loaded:
                 raise RegistryError(
-                    f"Registry CSV {path} row {row_num}: duplicate Events "
-                    f"Attended Appendage {event_name!r}"
+                    f"Registry CSV {path} row {row_num}: duplicate event "
+                    f"name {event_name!r}"
                 )
 
-            event_type = (row.get("Event Type") or "").strip()
+            event_type = (row.get(EVENT_TYPE_COLUMN) or "").strip()
             if event_type not in _VALID_EVENT_TYPES:
                 raise RegistryError(
                     f"Registry CSV {path} row {row_num} ({event_name!r}): "
@@ -109,13 +101,9 @@ def load_event_registry(
                     f"got {event_type!r}"
                 )
 
-            event_date = _parse_event_date(
-                row.get("Event Date") or "", path=path, row_num=row_num
-            )
             loaded[event_name] = EventRegistryEntry(
                 event_name=event_name,
                 event_type=event_type,
-                event_date=event_date,
             )
 
     if not loaded:
@@ -132,13 +120,8 @@ def event_type_lookup() -> dict[str, str]:
     return {name: entry.event_type for name, entry in EVENT_REGISTRY.items()}
 
 
-def event_date_lookup() -> dict[str, date]:
-    """canonical event name -> Event Date."""
-    return {name: entry.event_date for name, entry in EVENT_REGISTRY.items()}
-
-
 def validate_event_scope(event_name: str) -> None:
-    """Confirm --event names a real appendage, or raise with close matches.
+    """Confirm --event names a registry event, or raise with close matches.
 
     Exact match, because that is what the scope filter itself does against
     contact events_attended. A near miss would select zero companies, write
@@ -160,7 +143,7 @@ def validate_event_scope(event_name: str) -> None:
             f"{len(EVENT_REGISTRY)} event names."
         )
     raise RegistryError(
-        f"--event {event_name!r} is not an Events Attended Appendage in "
+        f"--event {event_name!r} is not an event name in "
         f"{_REGISTRY_CSV.name}. Scope is matched against contact "
         f"events_attended exactly, so a near miss would quietly select zero "
         f"companies.\n{hint}"

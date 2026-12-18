@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """CLI parsing for the ongoing company fill.
 
-Owns the scope flags (--all-time / --event), the run-mode flags (--dry-run /
---verbose), and the shared Ops date-format list used by the registry Event
-Date parser.
+Owns the scope flags (--all-time / --event) and the run-mode flags (--dry-run /
+--verbose).
 
 Scope is by EVENT, not by date. Date-window scoping (--since / --fy /
 --quarter, filtered on the contact `lastmodifieddate` property) was removed:
@@ -17,23 +16,6 @@ No HubSpot access, no company rules.
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime
-
-# Accepted in registry Event Date cells.
-OPS_DATE_FORMATS = ("%m/%d/%y", "%m/%d/%Y", "%Y-%m-%d")
-
-
-def try_parse_ops_date(raw: str) -> date | None:
-    """Parse an Ops-facing date string, or return None if unrecognised."""
-    cleaned = (raw or "").strip()
-    if not cleaned:
-        return None
-    for fmt in OPS_DATE_FORMATS:
-        try:
-            return datetime.strptime(cleaned, fmt).date()
-        except ValueError:
-            continue
-    return None
 
 
 def resolve_scope(args: argparse.Namespace) -> str:
@@ -62,7 +44,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="APPENDAGE",
         help=(
             "Process the companies whose contacts attended this one event. "
-            "Must match an Events Attended Appendage in the registry exactly."
+            "Must match an event name in the registry exactly."
         ),
     )
     parser.add_argument(
