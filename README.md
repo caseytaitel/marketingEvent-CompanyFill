@@ -16,7 +16,7 @@ python ongoing_events/company_fill.py --event "CISO Society - HTX - 06/17/26"
 |---|---|---|
 | Distinct Marketing Events Attended | `distinct_marketing_events_attended` | Integer count of distinct canonical event names |
 | Events Attended | `events_attended` | `"; "`-delimited sorted canonical event names |
-| Marketing Event Type | `marketing_event_type` | Checkbox long labels `"Channel Event Attendee"` and/or `"General Marketing Event Attendee"`; semicolon-delimited with **no space** when both |
+| Marketing Event Type | `marketing_event_type` | Any of the checkbox labels `"Channel Event Attendee"`, `"General Marketing Event Attendee"`, `"Realm Hosted Event Attendee"`; sorted and semicolon-delimited with **no space** when more than one |
 | High Engagement Attendee | `high_engagement_event_attendee` | `"true"` / `"false"` |
 
 ---
@@ -36,20 +36,19 @@ permanently Ops's job, and the token deliberately has no contacts-write scope.
 ## Registry contract
 
 Runtime source of truth: `ongoing_events/input/marketingEventsRegistry.csv`,
-loaded by `ongoing_events/registry.py`. Code reads exactly three columns;
+loaded by `ongoing_events/registry.py`. Code reads exactly two columns;
 everything else is Ops reference only.
 
 | Column | Used by code? | Purpose |
 |---|---|---|
-| Category | No | Ops organization |
-| Sub-category | No | Ops organization |
-| List Name | No | Historical reference to the original HubSpot List |
-| List ID | No | Historical reference |
-| **Events Attended Appendage** | **Yes — lookup key and `--event` value** | Exact string Ops types into a contact's Events Attended |
-| **Event Type** | **Yes** | `Channel` or `General` (mapped to the long checkbox labels above) |
-| **Event Date** | **Yes** | Calendar date for the event |
-| Lead Source | No | Ops still fills this by hand; unused by code |
-| Lead Source Description | No | Ops reference when filling the contact's Lead Source Description by hand |
+| Category | No | Ops organization (HubSpot folders) |
+| Sub-category | No | Ops organization (HubSpot folders) |
+| **Event Type** | **Yes** | `Channel`, `General` or `Realm Hosted` (mapped to the long checkbox labels above) |
+| Lead Source | No | Ops reference when filling the contact's Lead Source by hand |
+| **Lead Source Description / Events Attended Appendage** | **Yes — lookup key and `--event` value** | The event name. Exact string Ops types into a contact's Lead Source Description and Events Attended |
+
+Blank separator rows are fine. A duplicate event name, a missing column, or an
+Event Type outside the three above stops the run at startup.
 
 ---
 
@@ -63,7 +62,7 @@ contacts — not just the ones who attended the event you named.
 2. **Events Attended** — the same union; sorted unique names joined with
    `"; "`.
 3. **Marketing Event Type** — look each distinct name up in the registry; set
-   Channel and/or General checkbox labels as above. Any name missing from the
+   the checkbox label for each Event Type present as above. Any name missing from the
    registry is a **hard stop** (contact, company, and string reported; nothing
    written).
 4. **High Engagement Attendee** — `"true"` if any contact has
@@ -127,12 +126,12 @@ python ongoing_events/company_fill.py --all-time --verbose
 
 | Flag | Effect |
 |---|---|
-| `--event "APPENDAGE"` | Touch the companies whose contacts carry this exact Events Attended Appendage. One event per run. Validated against the registry before any API call. |
+| `--event "EVENT NAME"` | Touch the companies whose contacts carry this exact event name (registry column `Lead Source Description / Events Attended Appendage`). One event per run. Validated against the registry before any API call. |
 | `--all-time` | Touch every company that has any event-attending contact. |
 | `--dry-run` | Compute, write the CSVs, report what *would* be written. No HubSpot updates. |
 | `--verbose` | Restore phase labels and batch progress. Off by default. |
 
-`--event` must match the registry appendage **exactly**. A near miss would
+`--event` must match the registry event name **exactly**. A near miss would
 select zero companies and look identical to a clean run, so an unknown string
 is rejected at startup with the closest registry names listed.
 
@@ -274,10 +273,16 @@ read the audit CSV. Every difference should be explainable.
 ## Extending / maintaining
 
 **Add a new event** — append a row to
-`ongoing_events/input/marketingEventsRegistry.csv` with
-`Events Attended Appendage`, `Event Type` (`Channel` or `General`), and
-`Event Date`. The appendage string must match what Ops types into contacts
-exactly. That same string is what you pass to `--event`.
+`ongoing_events/input/marketingEventsRegistry.csv` with at least
+`Event Type` (`Channel`, `General` or `Realm Hosted`) and
+`Lead Source Description / Events Attended Appendage`. The event name must
+match what Ops types into contacts exactly. That same string is what you pass
+to `--event`. Add the registry row **before** putting the event on contacts.
+
+**Add a new Event Type** — needs a code change: the type in
+`_VALID_EVENT_TYPES` (`registry.py`), its HubSpot checkbox label in
+`TIER_PROPERTY_VALUES` (`company_rules.py`), and the matching option on the
+company `marketing_event_type` property in HubSpot.
 
 **A run hard-stopped on an unmatched event name** — that is the design. Either
 the registry is missing the event, or the contact has a typo. Both need a human.
