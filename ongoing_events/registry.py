@@ -4,7 +4,7 @@
 Source of truth: ongoing_events/input/marketingEventsRegistry.csv. Code reads:
 
   Events Attended Appendage  — lookup key (matches contact events_attended)
-  Event Type                 — Channel | General
+  Event Type                 — Channel | General | Realm Hosted
   Event Date                 — calendar date for the event
                                (parsed via date_scope.try_parse_ops_date)
 
@@ -36,7 +36,7 @@ class RegistryError(RuntimeError):
 # purposes, regardless of which events an employee's contact record attended.
 EXCLUDED_COMPANY_DOMAINS = {"realm.security"}
 
-_VALID_EVENT_TYPES = frozenset({"Channel", "General"})
+_VALID_EVENT_TYPES = frozenset({"Channel", "General", "Realm Hosted"})
 _REGISTRY_CSV = (
     Path(__file__).resolve().parent / "input" / "marketingEventsRegistry.csv"
 )
@@ -53,7 +53,7 @@ class EventRegistryEntry:
     """One event the portal knows about."""
 
     event_name: str
-    event_type: str  # "Channel" | "General"
+    event_type: str  # "Channel" | "General" | "Realm Hosted"
     event_date: date
 
 
@@ -74,7 +74,7 @@ def load_event_registry(
 
     Empty separator rows (blank appendage) are skipped. Duplicate appendage
     keys, blank Event Type/Date on a real row, or an Event Type other than
-    Channel/General are hard errors.
+    Channel/General/Realm Hosted are hard errors.
     """
     path = Path(csv_path)
     loaded: dict[str, EventRegistryEntry] = {}
@@ -128,7 +128,7 @@ EVENT_REGISTRY: dict[str, EventRegistryEntry] = load_event_registry(_REGISTRY_CS
 
 
 def event_type_lookup() -> dict[str, str]:
-    """canonical event name -> Channel | General."""
+    """canonical event name -> Channel | General | Realm Hosted."""
     return {name: entry.event_type for name, entry in EVENT_REGISTRY.items()}
 
 

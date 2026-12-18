@@ -31,6 +31,7 @@ TIERS = {
     "Alpha Summit - NYC - 01/01/26": "General",
     "Beta Partner Dinner - ATL - 02/02/26": "Channel",
     "Gamma Con - BOS - 03/03/26": "General",
+    "Delta Realm Game - LV - 04/04/26": "Realm Hosted",
 }
 
 
@@ -90,6 +91,33 @@ def test_both_tiers_render_in_portal_form() -> None:
     )
     assert profiles["C1"].marketing_event_type == (
         "Channel Event Attendee;General Marketing Event Attendee"
+    )
+
+
+def test_realm_hosted_renders_in_portal_form() -> None:
+    profiles = compute_company_properties(
+        {"C1": [ContactEventData("p1", "Delta Realm Game - LV - 04/04/26")]}, TIERS
+    )
+    assert profiles["C1"].marketing_event_type == "Realm Hosted Event Attendee"
+
+
+def test_all_three_tiers_render_sorted_in_portal_form() -> None:
+    """Order must match the portal's stored order, or skip-unchanged never fires."""
+    profiles = compute_company_properties(
+        {
+            "C1": [
+                ContactEventData(
+                    "p1",
+                    "Delta Realm Game - LV - 04/04/26; Alpha Summit - NYC - 01/01/26",
+                ),
+                ContactEventData("p2", "Beta Partner Dinner - ATL - 02/02/26"),
+            ]
+        },
+        TIERS,
+    )
+    assert profiles["C1"].marketing_event_type == (
+        "Channel Event Attendee;General Marketing Event Attendee;"
+        "Realm Hosted Event Attendee"
     )
 
 
@@ -177,6 +205,25 @@ def test_regression_flags_disappearing_tier() -> None:
     )
     reasons = [f.reason for f in flagged["C1"]]
     assert any("Channel Event Attendee" in r for r in reasons), reasons
+
+
+def test_regression_flags_disappearing_realm_hosted_tier() -> None:
+    profiles = compute_company_properties(
+        {"C1": [ContactEventData("p1", "Alpha Summit - NYC - 01/01/26")]}, TIERS
+    )
+    flagged = detect_regressions(
+        profiles,
+        {
+            "C1": {
+                "distinct_marketing_events_attended": "1",
+                "marketing_event_type": (
+                    "General Marketing Event Attendee;Realm Hosted Event Attendee"
+                ),
+            }
+        },
+    )
+    reasons = [f.reason for f in flagged["C1"]]
+    assert any("Realm Hosted Event Attendee" in r for r in reasons), reasons
 
 
 def test_regression_flags_high_engagement_downgrade() -> None:

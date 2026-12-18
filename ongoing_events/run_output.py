@@ -607,7 +607,7 @@ def write_review_report(report: RunReport, out_path: Path) -> Path:
             "`ongoing_events/input/marketingEventsRegistry.csv`. **Nothing was "
             "written to HubSpot and no CSV was produced.** This is the expected "
             "outcome when Ops adds a new event to contacts before adding the "
-            "registry row — add the row (with its Channel/General tier) and "
+            "registry row — add the row (with its Event Type) and "
             "re-run."
         )
         add("")

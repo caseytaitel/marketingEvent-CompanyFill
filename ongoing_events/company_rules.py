@@ -22,8 +22,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-# Registry types are "Channel" / "General"; the HubSpot property options are the
-# longer labels below. Confirmed against the live portal 2026-08-04 by reading
+# Registry types are "Channel" / "General" / "Realm Hosted"; the HubSpot property
+# options are the longer labels below. Channel/General confirmed against the live portal 2026-08-04 by reading
 # the marketing_event_type property definition AND the values actually stored on
 # the 1701 companies that already have it set. Emitting the registry's short
 # form would produce a CSV that does not match the portal, which would both fail
@@ -32,6 +32,10 @@ from dataclasses import dataclass, field
 TIER_PROPERTY_VALUES = {
     "Channel": "Channel Event Attendee",
     "General": "General Marketing Event Attendee",
+    # Added 2026-12-18; option confirmed present on the live portal that day.
+    # Sorts after the other two, which is also its position in the portal's
+    # option list, so the ";"-joined value stays byte-stable.
+    "Realm Hosted": "Realm Hosted Event Attendee",
 }
 
 # Multi-checkbox values are stored semicolon-delimited with NO space in this
@@ -107,7 +111,7 @@ class UnmatchedEventError(OngoingAggregationError):
         lines.append(
             "Add a row for each event to "
             "ongoing_events/input/marketingEventsRegistry.csv (with its "
-            "Channel/General Event Type and Event Date), or fix the typo on "
+            "Event Type: Channel, General or Realm Hosted), or fix the typo on "
             "the contact, then re-run. Nothing was written."
         )
         super().__init__("\n".join(lines))
@@ -169,7 +173,7 @@ def compute_company_properties(
                           Full recompute; a date flag decides which companies
                           get touched, never which contacts get counted once
                           a company is in scope.
-    tier_lookup         : canonical_event -> "Channel" | "General"
+    tier_lookup         : canonical_event -> "Channel" | "General" | "Realm Hosted"
 
     Raises UnmatchedEventError if any event name is absent from tier_lookup.
     """
