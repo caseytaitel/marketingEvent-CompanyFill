@@ -1,4 +1,13 @@
 Category,Sub-category,List Name,List ID,Event Type,Event Date,Events Attended Appendage,Lead Source,Lead Source Description
+Channel Partner Events,Avertium,Avertium - Happy Hour w/ Cybermaxx - TN - 12/10/26 - Attendees,1847,Channel,12/10/26,Avertium - Happy Hour w/ Cybermaxx - TN - 12/10/26,Channel Partner - Avertium,Avertium - Happy Hour w/ Cybermaxx - TN - 12/10/26
+,,,,,,,,
+Channel Partner Events,Brite,Brite - Mammoths Game - UT - 12/10/26 - Attendees,1863,Channel,12/10/26,Brite - Mammoths Game - UT - 12/10/26,Channel Partner - Brite,Brite - Mammoths Game - UT - 12/10/26
+Channel Partner Events,Brite,Brite - RSS After Party - NY - 10/14/26 - Attendees,1688,Channel,10/14/26,Brite - RSS After Party - NY - 10/14/26,Channel Partner - Brite,Brite - RSS After Party - NY - 10/14/26 - Attendees
+,,,,,,,,
+Channel Partner Events,Crush Security,Crush Security - Terrible Golf - PA - 11/12/26 - Attendees,1799,Channel,11/12/26,Crush Security - Terrible Golf - PA - 11/12/26,Channel Partner - Crush,Crush Security - Terrible Golf - PA - 11/12/26
+Channel Partner Events,Crush Security,Crush Security - CISO Live Fire - CO - 11/06/26 - Attendees,1786,Channel,11/06/26,Crush Security - CISO Live Fire - CO - 11/06/26,Channel Partner - Crush,Crush Security - CISO Live Fire - CO - 11/06/26
+Channel Partner Events,Crush Security,Crush Security - CISO Live Fire - NC - 10/02/26 - Attendees,1639,Channel,10/02/26,Crush Security - CISO Live Fire - NC - 10/02/26,Channel Partner - Crush,Crush Security - CISO Live Fire - NC - 10/02/26
+Channel Partner Events,Crush Security,Crush Security - CISO Mastermind's Lunch - MA - 09/25/26 - Attendees,1583,Channel,09/25/26,Crush Security - CISO Mastermind's Lunch - MA - 09/25/26,Channel Partner - Crush,Crush Security - CISO Mastermind's Lunch - MA - 09/25/26
 Channel Partner Events,Crush Security,Crush Security - CISO Live Fire - PHL - 08/27/26 - Attendees,1452,Channel,08/27/26,Crush Security - CISO Live Fire - PHL - 08/27/26,Channel Partner - Crush,Crush Security - CISO Live Fire - PHL - 08/27/26
 Channel Partner Events,Crush Security,Crush Security - Cardinals Game - AZ - 08/22/26 - Attendees,1466,Channel,08/22/26,Crush Security - Cardinals Game - AZ - 08/22/26,Channel Partner - Crush,Crush Security - Cardinals Game - AZ - 08/22/26
 Channel Partner Events,Crush Security,Crush Security - Black Hat Helicopter Gunship - LV - 08/03/26 - Attendees,1378,Channel,08/03/26,Crush Security - Black Hat Helicopter Gunship - LV - 08/03/26,Channel Partner - Crush,Crush Security - Black Hat Helicopter Gunship - LV - 08/03/26
@@ -10,16 +19,29 @@ Channel Partner Events,Crush Security,—,—,Channel,07/20/26,Crush Security - 
 Channel Partner Events,Evotek,Evotek - LVGK Game - LV - 05/29/26 - Attendees,930,Channel,05/29/26,Evotek - LVGK Game - LV - 05/29/26,Channel Partner - Evotek,Evotek - LVGK Game - LV - 05/29/26
 Channel Partner Events,Evotek,Evotek - LVGK Game - LV - 04/13/26 - Attendees,726,Channel,04/13/26,Evotek - LVGK Game - LV - 04/13/26,Channel Partner - Evotek,Evotek - LVGK Game - LV - 04/13/26
 ,,,,,,,,
+Channel Partner Events,GuidePoint Security,GuidePoint - Tennessee vs LSU Game w/ Horizon3 - 11/21/26 - Attendees,1810,Channel,11/21/25,GuidePoint - Tennessee vs LSU Game w/ Horizon3 - 11/21/26,Channel Partner - GPS,GuidePoint - Tennessee vs LSU Game w/ Horizon3 - 11/21/26
+Channel Partner Events,GuidePoint Security,GuidePoint - Dinner - IN - 10/15/26 - Attendees,1692,Channel,10/15/26,GuidePoint - Dinner - IN - 10/15/26,Channel Partner - GPS,GuidePoint - Dinner - IN - 10/15/26
+Channel Partner Events,GuidePoint Security,GuidePoint - GrrCON Happy Hour - 09/24/26 - Attendees,1604,Channel,09/24/26,GuidePoint - GrrCON Happy Hour - 09/24/26,Channel Partner - GPS,GuidePoint - GrrCON Happy Hour - 09/24/26
 Channel Partner Events,GuidePoint Security,GuidePoint - Tigers vs. Yankees Game - 06/30/26 - Attendees,1042,Channel,06/30/26,GuidePoint - Tigers vs. Yankees Game - 06/30/26,Channel Partner - GPS,GuidePoint - Tigers vs. Yankees Game - 06/30/26
 ,,,,,,,,
+Channel Partner Events,Pellera,Pellera - Scottsdale Golf Event - AZ - 11/18/26 - Attendees,1803,Channel,11/18/26,Pellera - Scottsdale Golf Event - AZ - 11/18/26,Channel Partner - Pellera,Pellera - Scottsdale Golf Event - AZ - 11/18/26
+Channel Partner Events,Pellera,Pellera - Nuggets vs. Warriors - CO - 10/28/26 - Attendees,1718,Channel,10/28/26,Pellera - Nuggets vs. Warriors - CO - 10/28/26,Channel Partner - Pellera,Pellera - Nuggets vs. Warriors - CO - 10/28/26
+,,,,,,,,
+Channel Partner Events,CyberOne,CyberOne - Cowboys Game - TX - 10/08/26 - Attendees,1682,Channel,10/08/26,CyberOne - Cowboys Game - TX - 10/08/26,Channel Partner - CyberOne,CyberOne - Cowboys Game - TX - 10/08/26
 Channel Partner Events,CyberOne,CyberOne - Black Hat Poolside Event - LV - 08/05/26 - Attendees,1380,Channel,08/05/26,CyberOne - Black Hat Poolside Event - LV - 08/05/26,Channel Partner - CyberOne,CyberOne - Black Hat Poolside Event - LV - 08/05/26
 Channel Partner Events,CyberOne,CyberOne - TAO Dinner (After CISO XC) - CHI - 07/17/26 - Attendees,1128,Channel,07/17/26,CyberOne - TAO Dinner (After CISO XC) - CHI - 07/17/26,Channel Partner - CyberOne,CyberOne - TAO Dinner (After CISO XC) - CHI - 07/17/26
 Channel Partner Events,CyberOne,CyberOne - Black Hat Dinner & Reception - LV - 08/05/26 - Attendees,1373,Channel,08/05/26,CyberOne - Black Hat Dinner & Reception - LV - 08/05/26,Channel Partner - CyberOne,CyberOne - Black Hat Dinner & Reception - LV - 08/05/26
 ,,,,,,,,
+Channel Partner Events,Tevora,Tevora - CYBR.SEC.CON - HTX - 09/15/26 - Attendees,1550,Channel,09/15/26,Tevora - CYBR.SEC.CON - HTX - 09/15/26,Channel Partner - Tevora,Tevora - CYBR.SEC.CON - HTX - 09/15/26
 Channel Partner Events,Tevora,Tevora - Black Hat Dinner - LV - 08/05/26 - Attendees,1376,Channel,08/05/26,Tevora - Black Hat Dinner - LV - 08/05/26,Channel Partner - Tevora,Tevora - Black Hat Dinner - LV - 08/05/26
 ,,,,,,,,
 Channel Partner Events,Zero Networks,Zero Networks - Black Hat USA Happy Hour - LV - 08/04/26 - Attendees,1400,Channel,08/04/26,Zero Networks - Black Hat USA Happy Hour - LV - 08/04/26,Channel Partner - Zero Networks,Zero Networks - Black Hat USA Happy Hour - LV - 08/04/26
 ,,,,,,,,
+Channel Partner Events,Ghost,Ghost - Exec Dinner - MA - 09/24/26 - Registrants,1565,Channel,09/24/26,Ghost - Exec Dinner - MA - 09/24/26,Channel Partner - Ghost,Ghost - Exec Dinner - MA - 09/24/26
+,,,,,,,,
+Channel Partner Events,—,Crush x Reach x Realm - Webinar - 11/10/26 - Registrants,1770,Channel,11/10/26,Crush x Reach x Realm - Webinar - 11/10/26,Marketing - Webinar,Crush x Reach x Realm - Webinar - 11/10/26
+,,,,,,,,
+CISO Society,—,CISO Society - Virtual Event - 09/22/26 - Intro Demo Interest,1562,General,09/22/26,CISO Society - Virtual Event - 09/22/26,Marketing - CISO Society,CISO Society - Virtual Event - 09/22/26
 CISO Society,—,CISO Society - HTX - 06/17/26 - Attendees,984,General,06/17/26,CISO Society - HTX - 06/17/26,Marketing - CISO Society,CISO Society - HTX - 06/17/26
 CISO Society,—,CISO Society - DEN - 05/26/26 - Attendees,932,General,05/26/26,CISO Society - DEN - 05/26/26,Marketing - CISO Society,CISO Society - DEN - 05/26/26
 ,,,,,,,,
@@ -29,6 +51,7 @@ CISOExecNet,—,CISOExecNet - NE - 04/15/26 - Attendees,802,General,04/15/26,CIS
 CISOExecNet,—,CISOExecNet - ATX - 04/10/26 - Attendees,724,General,04/10/26,CISOExecNet - ATX - 04/10/26,Marketing - CisoExecNet,CISOExecNet - ATX - 04/10/26
 CISOExecNet,—,CISOExecNet - Virtual Event - 12/08/25 - Attendees,120,General,12/08/25,CISOExecNet - Virtual Event - 12/08/25,Marketing - CisoExecNet,CISOExecNet - Virtual Event - 12/08/25
 ,,,,,,,,
+CISO XC,—,CISO XC - ATL - 11/10/26 - Attendees,1778,General,11/10/26,CISO XC - ATL - 11/10/26,Marketing - CISO XC,CISO XC - ATL - 11/10/26
 CISO XC,—,CISO XC - CHI - 07/17/26 - Attendees,1127,General,07/17/26,CISO XC - CHI - 07/17/26,Marketing - CISO XC,CISO XC - CHI - 07/17/26
 CISO XC,—,CISO XC - ATL - 11/11/25 - Attendees,94,General,11/11/25,CISO XC - ATL - 11/11/25,Marketing - CISO XC,CISO XC - ATL - 11/11/25
 ,,,,,,,,
@@ -43,10 +66,17 @@ CyAlliance,,CyAlliance - Virtual Event - 01/09/26 - Contacts,151,General,01/09/2
 IANS,IANS - PHL - 05/20/26,IANS - PHL - 05/20/26 - Attendees,1354,General,05/20/26,IANS - PHL - 05/20/26,Marketing - IANS,IANS - PHL - 05/20/26
 IANS,IANS - MPLS - 05/12/26,IANS - MPLS - 05/12/26 - Attendees,1353,General,05/12/26,IANS - MPLS - 05/12/26,Marketing - IANS,IANS - MPLS - 05/12/26
 ,,,,,,,,
-Happy Hours,—,NTXISSA - Happy Hour - DFW - 08/13/26 - Attendees,1423,General,08/13/26,NTXISSA - Happy Hour - DFW - 08/13/26,Marketing - ISSA,NTXISSA - Happy Hour - DFW - 08/13/26
+Happy Hours,—,Chicago Security Holiday Party - CHI - 12/09/26 - Attendees,1851,General,12/09/26,Chicago Security Holiday Party - CHI - 12/09/26,Marketing - Chicago Security Holiday Party,Chicago Security Holiday Party - CHI - 12/09/26
+Happy Hours,—,Philly Tech Council - Golf Event - PA - 10/07/26 - Attendees,1685,General,10/07/26,Philly Tech Council - Golf Event - PA - 10/07/26,Marketing - Philly Tech Council,Philly Tech Council - Golf Event - PA - 10/07/26
+Happy Hours,—,SIM Boston Cybersecurity - MA - 10/08/26 - Attendees,1679,General,10/08/26,SIM Boston Cybersecurity - MA - 10/08/26,Marketing - SIM Boston,SIM Boston Cybersecurity - MA - 10/08/26
+Happy Hours,ISSA,NTXISSA - CSC - TX - 10/20/26 - Attendees,1696,General,10/20/26,NTXISSA - CSC - TX - 10/20/26,Marketing - ISSA,NTXISSA - CSC - TX - 10/20/26
+Happy Hours,ISSA,NTXISSA - Lunch and Learn - TX - 09/17/26 - Attendees,1556,General,09/17/26,NTXISSA - Lunch and Learn - TX - 09/17/26,Marketing - ISSA,NTXISSA - Lunch and Learn - TX - 09/17/26
+Happy Hours,ISSA,NTXISSA - Happy Hour - DFW - 08/13/26 - Attendees,1423,General,08/13/26,NTXISSA - Happy Hour - DFW - 08/13/26,Marketing - ISSA,NTXISSA - Happy Hour - DFW - 08/13/26
 Happy Hours,—,Secure the Dish - 06/09/26 - Attendees,973,General,06/09/26,Secure the Dish - 06/09/26,Marketing - Secure the Dish,Secure the Dish - 06/09/26
 Happy Hours,—,CISO Dinner - 10/08/25 - Attendees,63,General,10/08/25,CISO Dinner - 10/08/25,Marketing - CISO Dinner,CISO Dinner - 10/08/25
 ,,,,,,,,
+Trade Shows,—,BSides - PHL - 12/11/26 - Attendees,1855,General,12/11/26,BSides - PHL - 12/11/26,Marketing - BSides,BSides - PHL - 12/11/26
+Trade Shows,,Innovate - Cybersecurity Summit - AZ - 10/04/26 - Attendees,1642,General,10/04/26,Innovate - Cybersecurity Summit - AZ - 10/04/26,Marketing - Innovate,Innovate - Cybersecurity Summit - AZ - 10/04/26
 Trade Shows,Gartner Security Summit - 2026,Gartner Security Summit - 06/04/26 - Contacts,962,General,06/04/26,Gartner Security Summit - 06/04/26,Marketing - Gartner,Gartner Security Summit - 06/04/26
 Trade Shows,—,7AI - Tech Week - BOS - 06/01/26 - Attendees,937,General,06/01/26,7AI - Tech Week - BOS - 06/01/26,Marketing - 7AI Tech Week,7AI - Tech Week - BOS - 06/01/26
 Trade Shows,Cybersecurity Summit - 2025,Cybersecurity Summit - NYC - 11/19/25 - Attendees,1356,General,11/19/25,Cybersecurity Summit - NYC - 11/19/25,Marketing - Cybersecurity Summit,Cybersecurity Summit - NYC - 11/19/25
